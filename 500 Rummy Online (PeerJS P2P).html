@@ -1,0 +1,2500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>500 Rummy Online — Classic Multiplayer Card Game</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --felt-dark: #062c1e;
+      --felt-mid: #0a422d;
+      --felt-light: #0f563c;
+      --gold-accent: #eab308;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--felt-dark);
+      color: #f8fafc;
+      overflow-x: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .font-serif-display {
+      font-family: 'Playfair Display', serif;
+    }
+
+    /* Rich casino felt texture */
+    .felt-table {
+      background:
+        radial-gradient(circle at 50% 42%, rgba(20, 108, 76, 0.78) 0%, rgba(10, 62, 43, 0.92) 55%, rgba(4, 28, 19, 0.99) 100%),
+        repeating-radial-gradient(circle at 0 0, transparent 0, rgba(0, 0, 0, 0.08) 2px, transparent 4px);
+      box-shadow: inset 0 0 90px rgba(0, 0, 0, 0.75);
+    }
+
+    /* Playing Card Styling */
+    .playing-card {
+      background: linear-gradient(165deg, #ffffff 0%, #f8fafc 75%, #f1f5f9 100%);
+      border: 1px solid #cbd5e1;
+      border-radius: 0.6rem;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.32), 0 1px 2px rgba(0, 0, 0, 0.2);
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, border-color 0.15s ease;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .playing-card:hover {
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.42);
+    }
+
+    .playing-card.selected {
+      transform: translateY(-16px) scale(1.03);
+      border: 2px solid #eab308;
+      box-shadow: 0 14px 24px rgba(234, 179, 8, 0.35), 0 6px 12px rgba(0, 0, 0, 0.45);
+      z-index: 30 !important;
+    }
+
+    .playing-card.required-card {
+      border: 2px solid #f97316;
+      box-shadow: 0 0 14px rgba(249, 115, 22, 0.65);
+    }
+
+    .playing-card.discard-highlight {
+      transform: translateY(-10px);
+      border: 2px solid #38bdf8;
+      box-shadow: 0 10px 20px rgba(56, 189, 248, 0.45);
+    }
+
+    .playing-card.dragging {
+      opacity: 0.45;
+      transform: scale(0.95);
+    }
+
+    .playing-card.drop-target-left {
+      border-left: 4px solid #38bdf8;
+      box-shadow: -6px 0 14px rgba(56, 189, 248, 0.55);
+    }
+
+    .playing-card.drop-target-right {
+      border-right: 4px solid #38bdf8;
+      box-shadow: 6px 0 14px rgba(56, 189, 248, 0.55);
+    }
+
+    /* Card Back Design */
+    .card-back {
+      background-color: #1e3a8a;
+      background-image:
+        repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.08) 0px, rgba(255, 255, 255, 0.08) 2px, transparent 2px, transparent 6px),
+        repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 0px, rgba(255, 255, 255, 0.08) 2px, transparent 2px, transparent 6px),
+        radial-gradient(circle at center, #2563eb 0%, #172554 100%);
+      border: 2.5px solid #f8fafc;
+      border-radius: 0.6rem;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      height: 6px;
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.2);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.38);
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.45); }
+      50% { box-shadow: 0 0 0 8px rgba(234, 179, 8, 0); }
+    }
+    .turn-pulse {
+      animation: pulseGlow 2s infinite;
+    }
+  </style>
+</head>
+<body class="felt-table min-h-screen flex flex-col">
+
+  <!-- Top Navigation / Header Bar -->
+  <header class="w-full bg-black/35 backdrop-blur-md border-b border-emerald-800/60 px-3 sm:px-6 py-2.5 flex items-center justify-between z-40 sticky top-0">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-emerald-950 font-serif-display font-extrabold text-lg shadow-md">
+        500
+      </div>
+      <div>
+        <h1 class="font-serif-display font-bold text-base sm:text-lg tracking-wide text-amber-300 leading-tight">
+          500 Rummy
+        </h1>
+        <p id="header-subtitle" class="text-[11px] text-emerald-200/80 leading-tight">
+          Standard 52-Card • No Jokers
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3">
+      <!-- Room Code Badge (Visible when in room) -->
+      <div id="room-badge-container" class="hidden items-center gap-1.5 bg-emerald-950/90 border border-amber-500/40 px-2.5 py-1 rounded-xl">
+        <span class="text-[11px] uppercase tracking-wider text-emerald-300 hidden sm:inline">Room</span>
+        <span id="header-room-code" class="font-mono font-bold text-sm text-amber-300 tracking-widest">-----</span>
+        <button id="copy-room-btn" title="Copy Invite Link" class="p-1 hover:bg-emerald-800/70 rounded-lg text-emerald-200 hover:text-white transition flex items-center gap-1">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+          </svg>
+          <span class="text-[11px] font-semibold hidden md:inline">Link</span>
+        </button>
+      </div>
+
+      <!-- Scoreboard Button -->
+      <button id="open-scores-btn" class="hidden items-center gap-1.5 bg-emerald-900/80 hover:bg-emerald-800 border border-emerald-700/70 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium text-emerald-100 transition shadow-sm">
+        <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+        </svg>
+        <span>Scores</span>
+      </button>
+
+      <!-- Rules Button -->
+      <button id="open-rules-btn" class="flex items-center gap-1.5 bg-emerald-900/80 hover:bg-emerald-800 border border-emerald-700/70 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium text-emerald-100 transition shadow-sm">
+        <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+        </svg>
+        <span>Rules</span>
+      </button>
+
+      <!-- Leave Room Button -->
+      <button id="leave-room-btn" class="hidden items-center gap-1 bg-rose-950/80 hover:bg-rose-900 border border-rose-700/60 px-2.5 py-1.5 rounded-xl text-xs font-medium text-rose-200 transition">
+        <span>Leave</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Toast / Banner Notification Container -->
+  <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none w-full max-w-md px-4"></div>
+
+  <!-- ========================================================= -->
+  <!-- 1. LOBBY VIEW                                             -->
+  <!-- ========================================================= -->
+  <main id="lobby-view" class="flex-1 flex items-center justify-center p-4 sm:p-6">
+    <div class="w-full max-w-lg bg-emerald-950/85 backdrop-blur-xl border border-emerald-700/60 rounded-3xl p-6 sm:p-8 shadow-2xl">
+      <div class="text-center mb-6">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-semibold tracking-wider uppercase mb-3">
+          <span>♠ ♥ ♦ ♣</span>
+          <span>2-Player Online Edition</span>
+        </div>
+        <h2 class="font-serif-display text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+          500 Rummy
+        </h2>
+        <p class="text-emerald-200/80 text-sm mt-2">
+          Draw from the fanned discard pile, lay down sets &amp; runs, lay off on your opponent, and race to 500 points.
+        </p>
+      </div>
+
+      <!-- Display Name Input -->
+      <div class="mb-6">
+        <label for="player-name-input" class="block text-xs font-semibold uppercase tracking-wider text-emerald-300 mb-1.5">
+          Your Display Name
+        </label>
+        <input
+          id="player-name-input"
+          type="text"
+          maxlength="18"
+          placeholder="Enter your name (e.g., Alex)"
+          class="w-full bg-black/40 border border-emerald-700/80 focus:border-amber-400 rounded-2xl px-4 py-3 text-white placeholder-emerald-500/70 focus:outline-none focus:ring-2 focus:ring-amber-400/30 text-base font-medium transition"
+        />
+      </div>
+
+      <!-- Multiplayer Options Grid -->
+      <div class="space-y-4">
+        <!-- Create Room -->
+        <button
+          id="create-room-btn"
+          class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-emerald-950 font-bold text-base shadow-lg shadow-amber-950/50 transition transform active:scale-[0.99] flex items-center justify-center gap-2"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>Create Private Online Room</span>
+        </button>
+
+        <!-- Divider -->
+        <div class="relative flex py-1 items-center">
+          <div class="flex-grow border-t border-emerald-800"></div>
+          <span class="flex-shrink mx-3 text-xs uppercase tracking-widest text-emerald-400/70 font-semibold">or join friend</span>
+          <div class="flex-grow border-t border-emerald-800"></div>
+        </div>
+
+        <!-- Join Room Form -->
+        <div class="flex gap-2">
+          <input
+            id="join-code-input"
+            type="text"
+            maxlength="5"
+            placeholder="5-LETTER CODE"
+            class="flex-1 bg-black/40 border border-emerald-700/80 focus:border-amber-400 rounded-2xl px-4 py-3 text-center font-mono font-bold uppercase tracking-widest text-amber-300 placeholder-emerald-600 focus:outline-none focus:ring-2 focus:ring-amber-400/30 text-base"
+          />
+          <button
+            id="join-room-btn"
+            class="px-6 py-3 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm sm:text-base border border-emerald-500/50 shadow-md transition active:scale-[0.98]"
+          >
+            Join Room
+          </button>
+        </div>
+
+        <!-- Divider -->
+        <div class="relative flex py-1 items-center">
+          <div class="flex-grow border-t border-emerald-800"></div>
+          <span class="flex-shrink mx-3 text-xs uppercase tracking-widest text-emerald-400/70 font-semibold">practice solo</span>
+          <div class="flex-grow border-t border-emerald-800"></div>
+        </div>
+
+        <!-- Quick Solo vs Smart Bot -->
+        <button
+          id="solo-bot-btn"
+          class="w-full py-3 px-5 rounded-2xl bg-emerald-900/75 hover:bg-emerald-800/90 border border-emerald-600/60 text-emerald-100 font-semibold text-sm sm:text-base transition flex items-center justify-center gap-2 shadow-sm"
+        >
+          <svg class="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+          </svg>
+          <span>Quick Solo vs. Smart Bot</span>
+        </button>
+      </div>
+
+      <!-- Connection Status Footer -->
+      <div class="mt-6 pt-4 border-t border-emerald-800/60 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-300/75">
+        <div class="flex items-center gap-2">
+          <span id="auth-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="auth-status-text">Connecting to signaling server...</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <button
+            id="download-html-btn"
+            title="Download standalone HTML file to host on Netlify Drop or Tiiny.host"
+            class="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 font-semibold underline decoration-amber-400/50 underline-offset-2 transition"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span>Download Game (.html)</span>
+          </button>
+          <span>•</span>
+          <span>First to 500 pts</span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ========================================================= -->
+  <!-- 2. WAITING ROOM VIEW                                      -->
+  <!-- ========================================================= -->
+  <section id="waiting-view" class="hidden flex-1 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-emerald-950/90 backdrop-blur-xl border border-emerald-700/60 rounded-3xl p-6 sm:p-8 text-center shadow-2xl">
+      <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-amber-400/15 border border-amber-400/40 flex items-center justify-center">
+        <svg class="w-8 h-8 text-amber-300 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      </div>
+      <h2 class="font-serif-display text-2xl font-bold text-white">Waiting for Friend...</h2>
+      <p class="text-sm text-emerald-200/80 mt-1.5">
+        Share the invite link or 5-character room code below so your friend can auto-join your table.
+      </p>
+
+      <div class="my-5 bg-black/45 border-2 border-dashed border-amber-400/50 rounded-2xl p-4 space-y-3">
+        <div>
+          <div class="text-[11px] uppercase tracking-widest text-emerald-300 mb-1">Room Invite Code</div>
+          <div id="waiting-room-code" class="font-mono text-4xl font-extrabold tracking-[0.25em] text-amber-300 select-all">
+            -----
+          </div>
+        </div>
+
+        <!-- Shareable Invite Link Display -->
+        <div class="pt-2 border-t border-emerald-800/70">
+          <div class="text-[11px] uppercase tracking-widest text-emerald-300 mb-1.5">Shareable Invite Link</div>
+          <div class="flex items-center gap-1.5 bg-emerald-950/90 border border-emerald-700/80 rounded-xl px-2.5 py-2">
+            <input
+              id="waiting-invite-link"
+              type="text"
+              readonly
+              class="w-full bg-transparent text-xs font-mono text-amber-200 focus:outline-none select-all truncate"
+              value=""
+            />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <button
+            id="waiting-copy-link-btn"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-emerald-950 font-bold text-xs uppercase tracking-wider transition shadow"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+            </svg>
+            <span>Copy Invite Link</span>
+          </button>
+          <button
+            id="waiting-copy-btn"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-700 border border-emerald-600/60 text-emerald-100 font-bold text-xs uppercase tracking-wider transition shadow"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+            </svg>
+            <span>Copy Code</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="text-xs text-emerald-300/75">
+        <span id="waiting-status-label">Game starts automatically the moment Player 2 joins via PeerJS!</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- APPLICATION LOGIC & PEERJS P2P MULTIPLAYER ENGINE         -->
+  <!-- ========================================================= -->
+  <script type="module">
+    // =========================================================================
+    // 1. PEERJS P2P NETWORKING & SESSION STATE
+    // =========================================================================
+    const PEER_ID_PREFIX = 'rummy500-';
+    let peer = null;
+    let peerConn = null;
+    let peerRole = null; // 'host' | 'guest' | null
+    let peerReady = false;
+    let localPeerId = null;
+    let reconnectTimer = null;
+
+    function updateNetworkStatus(state, message) {
+      const statusDot = document.getElementById('auth-status-dot');
+      const statusText = document.getElementById('auth-status-text');
+      const waitingLabel = document.getElementById('waiting-status-label');
+
+      if (state === 'connected') {
+        statusDot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+        statusText.textContent = message || "Connected P2P";
+        if (waitingLabel) waitingLabel.textContent = message || "Connected P2P";
+      } else if (state === 'error') {
+        statusDot.className = "w-2.5 h-2.5 rounded-full bg-rose-400";
+        statusText.textContent = message || "P2P blocked — Solo vs. Bot available";
+        if (waitingLabel) waitingLabel.textContent = message || "Signaling/P2P network block detected.";
+      } else {
+        statusDot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse";
+        statusText.textContent = message || "Connecting to signaling server...";
+        if (waitingLabel) waitingLabel.textContent = message || "Waiting for friend...";
+      }
+    }
+
+    function destroyPeerConnection(keepLocalPeer = false) {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (peerConn) {
+        try {
+          peerConn.removeAllListeners?.();
+          peerConn.close();
+        } catch (err) {
+          console.warn("Error closing PeerJS data connection:", err);
+        }
+        peerConn = null;
+      }
+      if (!keepLocalPeer && peer) {
+        try {
+          peer.removeAllListeners?.();
+          peer.destroy();
+        } catch (err) {
+          console.warn("Error destroying PeerJS instance:", err);
+        }
+        peer = null;
+        peerReady = false;
+      }
+    }
+
+    function initPeer(desiredPeerId = null) {
+      return new Promise((resolve, reject) => {
+        if (typeof window.Peer === 'undefined') {
+          updateNetworkStatus('error', 'PeerJS library unavailable — Solo vs. Bot ready');
+          reject(new Error("PeerJS global not loaded"));
+          return;
+        }
+
+        destroyPeerConnection(false);
+        updateNetworkStatus('connecting', 'Connecting to signaling server...');
+
+        const options = {
+          debug: 1,
+          config: {
+            iceServers: [
+              { urls: 'stun:stun.l.google.com:19302' },
+              { urls: 'stun:stun1.l.google.com:19302' },
+              { urls: 'stun:stun2.l.google.com:19302' }
+            ]
+          }
+        };
+
+        try {
+          peer = desiredPeerId ? new window.Peer(desiredPeerId, options) : new window.Peer(options);
+        } catch (err) {
+          updateNetworkStatus('error', 'Failed to initialize PeerJS — Solo vs. Bot ready');
+          reject(err);
+          return;
+        }
+
+        let settled = false;
+
+        peer.on('open', (id) => {
+          localPeerId = id;
+          peerReady = true;
+          updateNetworkStatus('connecting', desiredPeerId ? 'Waiting for friend...' : 'Signaling server ready');
+          if (!settled) {
+            settled = true;
+            resolve(id);
+          }
+        });
+
+        peer.on('connection', (incomingConn) => {
+          if (peerRole !== 'host') {
+            incomingConn.close();
+            return;
+          }
+          attachDataConnection(incomingConn);
+        });
+
+        peer.on('disconnected', () => {
+          peerReady = false;
+          if (gameMode === 'online') {
+            updateNetworkStatus('connecting', 'Reconnecting...');
+            showToast("Signaling connection lost. Reconnecting...", "warn");
+            reconnectTimer = setTimeout(() => {
+              if (peer && !peer.destroyed) {
+                try {
+                  peer.reconnect();
+                } catch (err) {
+                  console.warn("Peer reconnect failed:", err);
+                }
+              }
+            }, 1500);
+          }
+        });
+
+        peer.on('error', (err) => {
+          console.error("PeerJS error:", err);
+          const errType = err && err.type ? err.type : '';
+
+          if (errType === 'peer-unavailable') {
+            updateNetworkStatus('error', 'Room not found or host offline');
+            showToast(`Room "${roomCode || ''}" does not exist or the host isn't connected.`, "error");
+            if (!settled) {
+              settled = true;
+              reject(err);
+            }
+            return;
+          }
+
+          if (errType === 'unavailable-id') {
+            updateNetworkStatus('error', 'Room code already in use');
+            showToast("That room code is already active. Try creating another room.", "warn");
+            if (!settled) {
+              settled = true;
+              reject(err);
+            }
+            return;
+          }
+
+          if (errType === 'network' || errType === 'server-error' || errType === 'socket-error' || errType === 'browser-incompatible') {
+            updateNetworkStatus('error', 'Signaling/P2P network block — Solo vs. Bot ready');
+            showToast("Peer-to-peer signaling hit a network restriction. You can still play Solo vs. Bot!", "warn");
+          } else {
+            updateNetworkStatus('error', 'P2P connection issue — Solo vs. Bot ready');
+          }
+
+          if (!settled) {
+            settled = true;
+            reject(err);
+          }
+        });
+      });
+    }
+
+    function attachDataConnection(conn) {
+      if (peerConn && peerConn.open && peerConn.peer !== conn.peer) {
+        try {
+          peerConn.close();
+        } catch (_) {}
+      }
+      peerConn = conn;
+
+      conn.on('open', () => {
+        updateNetworkStatus('connected', 'Connected P2P');
+        showToast("Peer-to-peer connection established!", "success");
+
+        if (peerRole === 'host') {
+          const hostPlayer = { id: localPeerId, name: getPlayerName() };
+          const guestPlayer = { id: conn.peer, name: conn.metadata?.playerName || 'Friend' };
+          const startedState = buildInitialRoundState(hostPlayer, guestPlayer, 1);
+          gameState = startedState;
+          syncLocalHandOrder();
+          switchView('game');
+          renderGame();
+          sendPeerMessage({ type: 'state_sync', state: startedState });
+        } else if (peerRole === 'guest') {
+          sendPeerMessage({
+            type: 'guest_hello',
+            player: { id: localPeerId, name: getPlayerName() }
+          });
+        }
+      });
+
+      conn.on('data', (payload) => {
+        handlePeerMessage(payload);
+      });
+
+      conn.on('close', () => {
+        handleOpponentDisconnect();
+      });
+
+      conn.on('error', (err) => {
+        console.error("PeerJS data channel error:", err);
+        handleOpponentDisconnect();
+      });
+    }
+
+    function sendPeerMessage(message) {
+      if (!peerConn || !peerConn.open) return false;
+      try {
+        peerConn.send(message);
+        return true;
+      } catch (err) {
+        console.error("Failed to send PeerJS message:", err);
+        return false;
+      }
+    }
+
+    function handleOpponentDisconnect() {
+      if (gameMode !== 'online' || !gameState) return;
+      updateNetworkStatus('error', 'Reconnecting...');
+      showToast("Opponent disconnected from the P2P room.", "warn");
+      if (gameState.status === 'playing') {
+        const next = structuredClone(gameState);
+        addLog(next, "⚠️ Opponent disconnected. Waiting for reconnection or return to lobby.");
+        gameState = next;
+        renderGame();
+      }
+    }
+
+    function handlePeerMessage(payload) {
+      if (!payload || typeof payload !== 'object') return;
+
+      if (payload.type === 'guest_hello' && peerRole === 'host') {
+        const guestName = (payload.player && payload.player.name) ? String(payload.player.name).slice(0, 18) : 'Friend';
+        if (gameState && gameState.players && gameState.players.p2) {
+          gameState.players.p2.name = guestName;
+          addLog(gameState, `${guestName} joined the table.`);
+          syncLocalHandOrder();
+          switchView('game');
+          renderGame();
+          sendPeerMessage({ type: 'state_sync', state: gameState });
+        }
+        return;
+      }
+
+      if (payload.type === 'state_sync' && peerRole === 'guest') {
+        if (payload.state) {
+          gameState = payload.state;
+          syncLocalHandOrder();
+          switchView('game');
+          renderGame();
+        }
+        return;
+      }
+
+      if (payload.type === 'guest_action' && peerRole === 'host') {
+        applyGuestActionAsHost(payload.action);
+      }
+    }
+
+    /**
+     * Authoritative host-side validator & applier for actions sent by the guest.
+     */
+    function applyGuestActionAsHost(action) {
+      if (!gameState || gameState.status !== 'playing' || !action) return;
+      const guestId = gameState.players.p2.id;
+      if (gameState.turnPlayerId !== guestId) return;
+
+      const next = structuredClone(gameState);
+      const guestName = next.players.p2.name;
+
+      if (action.type === 'draw_stock') {
+        if (next.turnPhase !== 'draw' || next.stock.length === 0) return;
+        const drawnCard = next.stock.pop();
+        next.hands[guestId].push(drawnCard);
+        next.turnPhase = 'play';
+        next.mustMeldCardId = null;
+        next.undoDiscardSnapshot = null;
+        addLog(next, `${guestName} drew a card from the Stock pile.`);
+        gameState = next;
+        syncLocalHandOrder();
+        renderGame();
+        sendPeerMessage({ type: 'state_sync', state: next });
+        return;
+      }
+
+      if (action.type === 'pickup_discard') {
+        if (next.turnPhase !== 'draw') return;
+        const idx = action.index;
+        const pile = next.discardPile;
+        if (typeof idx !== 'number' || idx < 0 || idx >= pile.length) return;
+        const isTopCard = idx === pile.length - 1;
+        const pickedCards = pile.slice(idx);
+        const deepestCard = pickedCards[0];
+
+        if (!isTopCard) {
+          next.undoDiscardSnapshot = {
+            discardPile: structuredClone(gameState.discardPile),
+            hand: structuredClone(gameState.hands[guestId])
+          };
+          next.mustMeldCardId = deepestCard.id;
+        } else {
+          next.undoDiscardSnapshot = null;
+          next.mustMeldCardId = null;
+        }
+
+        next.discardPile = pile.slice(0, idx);
+        next.hands[guestId].push(...pickedCards);
+        next.turnPhase = 'play';
+        addLog(next, isTopCard
+          ? `${guestName} picked up ${formatCardText(deepestCard)} from the discard pile.`
+          : `${guestName} picked up ${pickedCards.length} cards from discard (must meld ${formatCardText(deepestCard)}).`
+        );
+        gameState = next;
+        syncLocalHandOrder();
+        renderGame();
+        sendPeerMessage({ type: 'state_sync', state: next });
+        return;
+      }
+
+      if (action.type === 'undo_discard') {
+        if (!next.undoDiscardSnapshot) return;
+        next.discardPile = next.undoDiscardSnapshot.discardPile;
+        next.hands[guestId] = next.undoDiscardSnapshot.hand;
+        next.turnPhase = 'draw';
+        next.mustMeldCardId = null;
+        next.undoDiscardSnapshot = null;
+        addLog(next, `${guestName} undid their discard pile pickup.`);
+        gameState = next;
+        syncLocalHandOrder();
+        renderGame();
+        sendPeerMessage({ type: 'state_sync', state: next });
+        return;
+      }
+
+      if (action.type === 'meld') {
+        if (next.turnPhase !== 'play') return;
+        const cardIds = Array.isArray(action.cardIds) ? action.cardIds : [];
+        const chosen = next.hands[guestId].filter(c => cardIds.includes(c.id));
+        let orderedCards = chosen;
+        if (action.meldType === 'set') {
+          if (!isValidSet(chosen)) return;
+        } else if (action.meldType === 'run') {
+          const res = validateRun(chosen);
+          if (!res.valid) return;
+          orderedCards = res.sortedCards;
+        } else {
+          return;
+        }
+
+        const chosenSet = new Set(chosen.map(c => c.id));
+        next.hands[guestId] = next.hands[guestId].filter(c => !chosenSet.has(c.id));
+        next.melds.push({
+          id: 'meld_' + crypto.randomUUID().slice(0, 8),
+          ownerId: guestId,
+          type: action.meldType,
+          cards: orderedCards
+        });
+        if (next.mustMeldCardId && chosenSet.has(next.mustMeldCardId)) {
+          next.mustMeldCardId = null;
+          next.undoDiscardSnapshot = null;
+        }
+        addLog(next, `${guestName} melded a ${action.meldType}: ${orderedCards.map(formatCardText).join(' ')}.`);
+        if (next.hands[guestId].length === 0) {
+          finishRound(next, `${guestName} went out by melding their final cards!`);
+        }
+        gameState = next;
+        syncLocalHandOrder();
+        renderGame();
+        sendPeerMessage({ type: 'state_sync', state: next });
+        return;
+      }
+
+      if (action.type === 'lay_off') {
+        if (next.turnPhase !== 'play') return;
+        const cardIds = Array.isArray(action.cardIds) ? action.cardIds : [];
+        const chosen = next.hands[guestId].filter(c => cardIds.includes(c.id));
+        if (chosen.length === 0) return;
+        const meldIdx = next.melds.findIndex(m => m.id === action.meldId);
+        if (meldIdx === -1) return;
+        const check = canLayOffOntoMeld(next.melds[meldIdx], chosen);
+        if (!check.valid) return;
+
+        const chosenSet = new Set(chosen.map(c => c.id));
+        next.hands[guestId] = next.hands[guestId].filter(c => !chosenSet.has(c.id));
+        next.melds[meldIdx].cards = check.mergedCards;
+        const ptsEarned = chosen.reduce((sum, c) => sum + getCardPointsInContext(c, check.isLowAce), 0);
+        next.layOffPoints[guestId] = (next.layOffPoints[guestId] || 0) + ptsEarned;
+        if (next.mustMeldCardId && chosenSet.has(next.mustMeldCardId)) {
+          next.mustMeldCardId = null;
+          next.undoDiscardSnapshot = null;
+        }
+        const ownerLabel = next.melds[meldIdx].ownerId === guestId ? 'their own' : `${next.players.p1.name}'s`;
+        addLog(next, `${guestName} laid off ${chosen.map(formatCardText).join(' ')} (+${ptsEarned} pts) onto ${ownerLabel} meld.`);
+        if (next.hands[guestId].length === 0) {
+          finishRound(next, `${guestName} went out by laying off their final card!`);
+        }
+        gameState = next;
+        syncLocalHandOrder();
+        renderGame();
+        sendPeerMessage({ type: 'state_sync', state: next });
+        return;
+      }
+
+      if (action.type === 'discard') {
+        if (next.turnPhase !== 'play' || next.mustMeldCardId) return;
+        const cardIdx = next.hands[guestId].findIndex(c => c.id === action.cardId);
+        if (cardIdx === -1) return;
+        const [discardCard] = next.hands[guestId].splice(cardIdx, 1);
+        next.discardPile.push(discardCard);
+        next.undoDiscardSnapshot = null;
+        addLog(next, `${guestName} discarded ${formatCardText(discardCard)}.`);
+
+        if (next.hands[guestId].length === 0) {
+          finishRound(next, `${guestName} went out by discarding ${formatCardText(discardCard)}!`);
+          gameState = next;
+          syncLocalHandOrder();
+          renderGame();
+          sendPeerMessage({ type: 'state_sync', state: next });
+          return;
+        }
+
+        if (next.stock.length === 0) {
+          finishRound(next, "Stock pile ran out! Round ends and hands are scored.");
+          gameState = next;
+          syncLocalHandOrder();
+          renderGame();
+          sendPeerMessage({ type: 'state_sync', state: next });
+          return;
+        }
+
+        next.turnPlayerId = next.players.p1.id;
+        next.turnPhase = 'draw';
+        gameState = next;
+        syncLocalHandOrder();
+        renderGame();
+        sendPeerMessage({ type: 'state_sync', state: next });
+      }
+    }
+
+    // Boot PeerJS and check ?room= invite
+    (async function bootPeer() {
+      try {
+        await initPeer(null);
+      } catch (_) {
+        // Error toast/status already updated inside initPeer
+      }
+      await checkUrlRoomInvite();
+    })();
+      const arr = [...cards];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function formatCardText(card) {
+      return `${RANK_LABELS[card.rank]}${SUIT_SYMBOLS[card.suit]}`;
+    }
+
+    /**
+     * Point value of a card in hand (deadwood) or in a set/high run.
+     * Ace = 15, 10/J/Q/K = 10, 2-9 = 5.
+     */
+    function getBaseCardPoints(card) {
+      if (card.rank === 1) return 15;
+      if (card.rank >= 10) return 10;
+      return 5;
+    }
+
+    /**
+     * Calculate points of a meld or laid-off cards.
+     * In a low A-2-3 run, Ace counts as 5 points; in Q-K-A or sets/hand, Ace counts as 15 points.
+     * 10, J, Q, K = 10 points; 2 through 9 = 5 points.
+     */
+    function getCardPointsInContext(card, isLowAceRun = false) {
+      if (card.rank === 1) return isLowAceRun ? 5 : 15;
+      if (card.rank >= 10) return 10;
+      return 5;
+    }
+
+    function calculateMeldPoints(meld) {
+      const isLowAceRun = meld.type === 'run' && meld.cards.some(c => c.rank === 1) && meld.cards.some(c => c.rank === 2);
+      return meld.cards.reduce((sum, c) => sum + getCardPointsInContext(c, isLowAceRun), 0);
+    }
+
+    /**
+     * Validate if a list of cards forms a valid Set (3 or 4 of a kind)
+     */
+    function isValidSet(cards) {
+      if (cards.length < 3 || cards.length > 4) return false;
+      const targetRank = cards[0].rank;
+      const suitsSeen = new Set();
+      for (const c of cards) {
+        if (c.rank !== targetRank) return false;
+        if (suitsSeen.has(c.suit)) return false;
+        suitsSeen.add(c.suit);
+      }
+      return true;
+    }
+
+    /**
+     * Validate if a list of cards forms a valid Run (3+ consecutive same suit).
+     * Supports A-2-3 (low Ace) and Q-K-A (high Ace), NO wrap-around (K-A-2).
+     * Returns { valid: boolean, sortedCards: Card[], isLowAce: boolean }
+     */
+    function validateRun(cards) {
+      if (cards.length < 3) return { valid: false };
+      const suit = cards[0].suit;
+      if (!cards.every(c => c.suit === suit)) return { valid: false };
+
+      // Check for duplicate ranks
+      const ranks = cards.map(c => c.rank);
+      if (new Set(ranks).size !== cards.length) return { valid: false };
+
+      // Try Ace = 1 (low)
+      const sortedLow = [...cards].sort((a, b) => a.rank - b.rank);
+      let consecutiveLow = true;
+      for (let i = 1; i < sortedLow.length; i++) {
+        if (sortedLow[i].rank !== sortedLow[i - 1].rank + 1) {
+          consecutiveLow = false;
+          break;
+        }
+      }
+      if (consecutiveLow) {
+        return { valid: true, sortedCards: sortedLow, isLowAce: sortedLow[0].rank === 1 };
+      }
+
+      // Try Ace = 14 (high)
+      if (ranks.includes(1)) {
+        const sortedHigh = [...cards].sort((a, b) => (a.rank === 1 ? 14 : a.rank) - (b.rank === 1 ? 14 : b.rank));
+        let consecutiveHigh = true;
+        for (let i = 1; i < sortedHigh.length; i++) {
+          const prev = sortedHigh[i - 1].rank === 1 ? 14 : sortedHigh[i - 1].rank;
+          const curr = sortedHigh[i].rank === 1 ? 14 : sortedHigh[i].rank;
+          if (curr !== prev + 1) {
+            consecutiveHigh = false;
+            break;
+          }
+        }
+        if (consecutiveHigh) {
+          return { valid: true, sortedCards: sortedHigh, isLowAce: false };
+        }
+      }
+
+      return { valid: false };
+    }
+
+    /**
+     * Check if selectedCards (1 or more) can be legally laid off onto an existing meld.
+     * Returns { valid: boolean, mergedCards: Card[], isLowAce: boolean }
+     */
+    function canLayOffOntoMeld(meld, selectedCards) {
+      if (!selectedCards || selectedCards.length === 0) return { valid: false };
+      const combined = [...meld.cards, ...selectedCards];
+      if (meld.type === 'set') {
+        if (isValidSet(combined)) {
+          return { valid: true, mergedCards: combined, isLowAce: false };
+        }
+        return { valid: false };
+      } else if (meld.type === 'run') {
+        const res = validateRun(combined);
+        if (res.valid) {
+          return { valid: true, mergedCards: res.sortedCards, isLowAce: res.isLowAce };
+        }
+        return { valid: false };
+      }
+      return { valid: false };
+    }
+
+    // =========================================================================
+    // 3. APPLICATION STATE
+    // =========================================================================
+    let gameMode = null; // 'online' | 'solo'
+    let roomCode = null;
+    let roomUnsubscribe = null;
+    let gameState = null;
+
+    // Local UI State
+    let selectedCardIds = new Set();
+    let handOrderIds = []; // Preserves user's preferred hand card order/sorting
+    let pendingDiscardPickIndex = null; // Index in discard pile user clicked to preview pickup
+    let botTimer = null;
+    let draggedCardId = null; // Tracks card currently being dragged for manual reordering
+
+    // =========================================================================
+    // 4. DOM REFERENCES
+    // =========================================================================
+    const views = {
+      lobby: document.getElementById('lobby-view'),
+      waiting: document.getElementById('waiting-view'),
+      game: document.getElementById('game-view')
+    };
+
+    function switchView(viewName) {
+      Object.entries(views).forEach(([key, el]) => {
+        el.classList.toggle('hidden', key !== viewName);
+      });
+      const inMatch = viewName === 'game' || viewName === 'waiting';
+      document.getElementById('room-badge-container').classList.toggle('hidden', !(inMatch && gameMode === 'online'));
+      document.getElementById('room-badge-container').classList.toggle('flex', inMatch && gameMode === 'online');
+      document.getElementById('open-scores-btn').classList.toggle('hidden', viewName !== 'game');
+      document.getElementById('open-scores-btn').classList.toggle('flex', viewName === 'game');
+      document.getElementById('leave-room-btn').classList.toggle('hidden', viewName === 'lobby');
+      document.getElementById('leave-room-btn').classList.toggle('flex', viewName !== 'lobby');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        info: 'bg-emerald-900/95 border-emerald-500/70 text-emerald-50',
+        warn: 'bg-orange-950/95 border-orange-500 text-orange-100',
+        success: 'bg-amber-500 border-amber-300 text-emerald-950 font-bold',
+        error: 'bg-rose-950/95 border-rose-500 text-rose-100'
+      };
+      toast.className = `px-4 py-2.5 rounded-2xl border shadow-xl text-xs sm:text-sm backdrop-blur-md transition-all duration-300 transform translate-y-0 opacity-100 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // =========================================================================
+    // 5. ROOM CREATION, JOINING & STATE SYNCHRONIZATION
+    // =========================================================================
+    function getPlayerName() {
+      const raw = document.getElementById('player-name-input').value.trim();
+      return raw || 'Player ' + Math.floor(100 + Math.random() * 900);
+    }
+
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 5; i++) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return code;
+    }
+
+    function buildInviteLink(code) {
+      return `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(code)}`;
+    }
+
+    function setRoomUrlParameter(code) {
+      try {
+        const url = new URL(window.location.href);
+        if (code) {
+          url.searchParams.set('room', code);
+        } else {
+          url.searchParams.delete('room');
+        }
+        window.history.replaceState({}, '', url.toString());
+      } catch (err) {
+        console.warn("Could not update browser URL parameters:", err);
+      }
+    }
+
+    async function checkUrlRoomInvite() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const invitedCode = (params.get('room') || '').trim().toUpperCase();
+        if (invitedCode.length === 5) {
+          const joinInput = document.getElementById('join-code-input');
+          joinInput.value = invitedCode;
+          updateNetworkStatus('connecting', `Auto-joining room ${invitedCode}...`);
+          showToast(`Invite detected! Connecting to room ${invitedCode}...`, 'info');
+          await joinOnlineRoom(invitedCode);
+        }
+      } catch (err) {
+        console.warn("Error parsing room URL parameter:", err);
+      }
+    }
+
+    function buildInitialRoundState(p1, p2, roundNum = 1, existingScores = null, history = []) {
+      const deck = createDeck();
+      const p1Hand = deck.splice(0, 7);
+      const p2Hand = deck.splice(0, 7);
+      const firstDiscard = deck.splice(0, 1);
+
+      const scores = existingScores || {
+        [p1.id]: 0,
+        [p2.id]: 0
+      };
+
+      // Alternate starting player each round
+      const startingTurn = roundNum % 2 === 1 ? p1.id : p2.id;
+
+      return {
+        status: 'playing', // 'waiting' | 'playing' | 'round_over' | 'match_over'
+        roundNumber: roundNum,
+        players: {
+          p1,
+          p2
+        },
+        scores,
+        scoreHistory: history,
+        turnPlayerId: startingTurn,
+        turnPhase: 'draw', // 'draw' | 'play'
+        stock: deck,
+        discardPile: firstDiscard,
+        hands: {
+          [p1.id]: p1Hand,
+          [p2.id]: p2Hand
+        },
+        melds: [], // { id, ownerId, type: 'set'|'run', cards: Card[] }
+        layOffPoints: {
+          [p1.id]: 0,
+          [p2.id]: 0
+        },
+        // Tracks deep discard pickup rule
+        mustMeldCardId: null,
+        undoDiscardSnapshot: null,
+        roundResult: null,
+        logs: [
+          `Round ${roundNum} dealt! ${startingTurn === p1.id ? p1.name : p2.name} goes first.`
+        ]
+      };
+    }
+
+    async function createOnlineRoom() {
+      const playerName = getPlayerName();
+      const code = generateRoomCode();
+      const hostPeerId = `${PEER_ID_PREFIX}${code}`;
+
+      try {
+        gameMode = 'online';
+        peerRole = 'host';
+        roomCode = code;
+        setRoomUrlParameter(code);
+        document.getElementById('header-room-code').textContent = code;
+        document.getElementById('waiting-room-code').textContent = code;
+        document.getElementById('waiting-invite-link').value = buildInviteLink(code);
+        switchView('waiting');
+        updateNetworkStatus('connecting', 'Connecting to signaling server...');
+
+        await initPeer(hostPeerId);
+        updateNetworkStatus('connecting', 'Waiting for friend...');
+        showToast(`Room ${code} open! Copy the invite link to share.`, 'success');
+      } catch (err) {
+        console.error(err);
+        if (gameMode === 'online') {
+          leaveGame();
+        }
+      }
+    }
+
+    async function joinOnlineRoom(overrideCode = null) {
+      const rawCode = typeof overrideCode === 'string' && overrideCode
+        ? overrideCode
+        : document.getElementById('join-code-input').value;
+      const code = rawCode.trim().toUpperCase();
+      if (code.length !== 5) {
+        showToast("Please enter a valid 5-character room code.", "warn");
+        return;
+      }
+      const playerName = getPlayerName();
+      const targetHostPeerId = `${PEER_ID_PREFIX}${code}`;
+
+      try {
+        gameMode = 'online';
+        peerRole = 'guest';
+        roomCode = code;
+        setRoomUrlParameter(code);
+        document.getElementById('header-room-code').textContent = code;
+        document.getElementById('waiting-room-code').textContent = code;
+        document.getElementById('waiting-invite-link').value = buildInviteLink(code);
+        switchView('waiting');
+        updateNetworkStatus('connecting', `Connecting to room ${code}...`);
+
+        await initPeer(null);
+
+        const conn = peer.connect(targetHostPeerId, {
+          reliable: true,
+          metadata: { playerName }
+        });
+
+        if (!conn) {
+          throw new Error("Unable to open PeerJS connection");
+        }
+
+        attachDataConnection(conn);
+      } catch (err) {
+        console.error("Error joining P2P room:", err);
+        setRoomUrlParameter(null);
+        if (gameMode === 'online') {
+          leaveGame();
+        }
+      }
+    }
+
+    function startSoloBotGame() {
+      destroyPeerConnection(false);
+      peerRole = null;
+      const playerName = getPlayerName();
+      const p1 = { id: 'solo_player', name: playerName };
+      const p2 = { id: 'bot_ai', name: 'RummyBot 🤖' };
+
+      gameMode = 'solo';
+      roomCode = 'SOLO';
+      gameState = buildInitialRoundState(p1, p2, 1);
+      selectedCardIds.clear();
+      pendingDiscardPickIndex = null;
+      handOrderIds = gameState.hands[p1.id].map(c => c.id);
+      switchView('game');
+      renderGame();
+      maybeTriggerBotTurn();
+    }
+
+    async function commitGameState(newState) {
+      gameState = newState;
+      syncLocalHandOrder();
+      renderGame();
+
+      if (gameMode === 'online') {
+        if (peerRole === 'host') {
+          sendPeerMessage({ type: 'state_sync', state: newState });
+        } else if (peerRole === 'guest') {
+          sendPeerMessage({ type: 'guest_action', action: newState });
+        }
+      } else if (gameMode === 'solo') {
+        maybeTriggerBotTurn();
+      }
+    }
+
+    function leaveGame() {
+      if (botTimer) clearTimeout(botTimer);
+      destroyPeerConnection(false);
+      peerRole = null;
+      gameMode = null;
+      roomCode = null;
+      gameState = null;
+      selectedCardIds.clear();
+      pendingDiscardPickIndex = null;
+      setRoomUrlParameter(null);
+      document.getElementById('join-code-input').value = '';
+      document.getElementById('round-end-modal').classList.add('hidden');
+      switchView('lobby');
+      initPeer(null).catch(() => {});
+    }
+
+    // =========================================================================
+    // 6. HAND ORDERING & SELECTION HELPERS
+    // =========================================================================
+    function getMyId() {
+      if (gameMode === 'solo') return 'solo_player';
+      if (peerRole === 'host' && gameState?.players?.p1?.id) return gameState.players.p1.id;
+      if (peerRole === 'guest' && gameState?.players?.p2?.id) return gameState.players.p2.id;
+      return localPeerId || 'player_local';
+    }
+
+    function getOpponentPlayer() {
+      if (!gameState || !gameState.players) return { id: 'opp', name: 'Opponent' };
+      return gameState.players.p1.id === getMyId() ? gameState.players.p2 : gameState.players.p1;
+    }
+
+    function getMyPlayer() {
+      if (!gameState || !gameState.players) return { id: getMyId(), name: 'You' };
+      return gameState.players.p1.id === getMyId() ? gameState.players.p1 : gameState.players.p2;
+    }
+
+    function syncLocalHandOrder() {
+      if (!gameState || !gameState.hands) return;
+      const myHand = gameState.hands[getMyId()] || [];
+      const currentIds = new Set(myHand.map(c => c.id));
+      // Keep existing ordered IDs that are still in hand
+      handOrderIds = handOrderIds.filter(id => currentIds.has(id));
+      // Append newly drawn cards
+      for (const c of myHand) {
+        if (!handOrderIds.includes(c.id)) {
+          handOrderIds.push(c.id);
+        }
+      }
+      // Clean up selection
+      for (const selId of selectedCardIds) {
+        if (!currentIds.has(selId)) selectedCardIds.delete(selId);
+      }
+    }
+
+    function getOrderedMyHand() {
+      const myHand = gameState.hands[getMyId()] || [];
+      const map = new Map(myHand.map(c => [c.id, c]));
+      return handOrderIds.map(id => map.get(id)).filter(Boolean);
+    }
+
+    function sortHandByRank() {
+      const hand = getOrderedMyHand();
+      hand.sort((a, b) => (a.rank - b.rank) || (SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit)));
+      handOrderIds = hand.map(c => c.id);
+      renderMyHand();
+    }
+
+    function sortHandBySuit() {
+      const hand = getOrderedMyHand();
+      hand.sort((a, b) => (SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit)) || (a.rank - b.rank));
+      handOrderIds = hand.map(c => c.id);
+      renderMyHand();
+    }
+
+    function reorderHandCard(sourceId, targetId, insertAfter = false) {
+      if (!sourceId || !targetId || sourceId === targetId) return;
+      const fromIdx = handOrderIds.indexOf(sourceId);
+      if (fromIdx === -1) return;
+      handOrderIds.splice(fromIdx, 1);
+      let toIdx = handOrderIds.indexOf(targetId);
+      if (toIdx === -1) {
+        handOrderIds.push(sourceId);
+      } else {
+        if (insertAfter) toIdx += 1;
+        handOrderIds.splice(toIdx, 0, sourceId);
+      }
+      renderMyHand();
+    }
+
+    function moveSelectedCardByOffset(delta) {
+      if (selectedCardIds.size !== 1) return;
+      const [cardId] = Array.from(selectedCardIds);
+      const idx = handOrderIds.indexOf(cardId);
+      if (idx === -1) return;
+      const newIdx = idx + delta;
+      if (newIdx < 0 || newIdx >= handOrderIds.length) return;
+      handOrderIds.splice(idx, 1);
+      handOrderIds.splice(newIdx, 0, cardId);
+      renderMyHand();
+      renderSmartActionBar();
+    }
+
+    // =========================================================================
+    // 7. CORE TURN ACTIONS (DRAW, PICK DISCARD, MELD, LAY OFF, DISCARD)
+    // =========================================================================
+    function isMyTurn() {
+      return gameState && gameState.status === 'playing' && gameState.turnPlayerId === getMyId();
+    }
+
+    function addLog(state, text) {
+      const logs = [...(state.logs || []), text];
+      if (logs.length > 35) logs.shift();
+      state.logs = logs;
+    }
+
+    // ACTION A: Draw top card from Stock Pile
+    async function handleDrawStock() {
+      if (!isMyTurn() || gameState.turnPhase !== 'draw') return;
+      if (gameState.stock.length === 0) {
+        showToast("Stock pile is empty!", "warn");
+        return;
+      }
+
+      if (gameMode === 'online' && peerRole === 'guest') {
+        sendPeerMessage({ type: 'guest_action', action: { type: 'draw_stock' } });
+        return;
+      }
+
+      const next = structuredClone(gameState);
+      const drawnCard = next.stock.pop();
+      next.hands[getMyId()].push(drawnCard);
+      next.turnPhase = 'play';
+      next.mustMeldCardId = null;
+      next.undoDiscardSnapshot = null;
+      pendingDiscardPickIndex = null;
+      addLog(next, `${getMyPlayer().name} drew a card from the Stock pile.`);
+      await commitGameState(next);
+    }
+
+    // ACTION B: Pick up from Discard Pile (Top card or deeper card)
+    async function handlePickupDiscard(index) {
+      if (!isMyTurn() || gameState.turnPhase !== 'draw') return;
+      const pile = gameState.discardPile;
+      if (index < 0 || index >= pile.length) return;
+
+      if (gameMode === 'online' && peerRole === 'guest') {
+        pendingDiscardPickIndex = null;
+        sendPeerMessage({ type: 'guest_action', action: { type: 'pickup_discard', index } });
+        return;
+      }
+
+      const isTopCard = index === pile.length - 1;
+      const pickedCards = pile.slice(index);
+      const deepestCard = pickedCards[0];
+
+      const next = structuredClone(gameState);
+
+      if (!isTopCard) {
+        // Save snapshot so player can undo before melding if they realize they can't meld deepestCard
+        next.undoDiscardSnapshot = {
+          discardPile: structuredClone(gameState.discardPile),
+          hand: structuredClone(gameState.hands[getMyId()])
+        };
+        next.mustMeldCardId = deepestCard.id;
+      } else {
+        next.undoDiscardSnapshot = null;
+        next.mustMeldCardId = null;
+      }
+
+      next.discardPile = pile.slice(0, index);
+      next.hands[getMyId()].push(...pickedCards);
+      next.turnPhase = 'play';
+      pendingDiscardPickIndex = null;
+
+      if (isTopCard) {
+        addLog(next, `${getMyPlayer().name} picked up ${formatCardText(deepestCard)} from the discard pile.`);
+      } else {
+        addLog(next, `${getMyPlayer().name} picked up ${pickedCards.length} cards from discard (must meld ${formatCardText(deepestCard)}).`);
+      }
+
+      // Pre-select the required card if deep pickup
+      if (!isTopCard) {
+        selectedCardIds.clear();
+        selectedCardIds.add(deepestCard.id);
+      }
+
+      await commitGameState(next);
+    }
+
+    // Undo a deep discard pile pickup (only allowed before laying down any meld/layoff)
+    async function handleUndoDiscardPickup() {
+      if (!isMyTurn() || !gameState.undoDiscardSnapshot) return;
+
+      if (gameMode === 'online' && peerRole === 'guest') {
+        sendPeerMessage({ type: 'guest_action', action: { type: 'undo_discard' } });
+        return;
+      }
+
+      const next = structuredClone(gameState);
+      next.discardPile = next.undoDiscardSnapshot.discardPile;
+      next.hands[getMyId()] = next.undoDiscardSnapshot.hand;
+      next.turnPhase = 'draw';
+      next.mustMeldCardId = null;
+      next.undoDiscardSnapshot = null;
+      selectedCardIds.clear();
+      addLog(next, `${getMyPlayer().name} undid their discard pile pickup.`);
+      await commitGameState(next);
+    }
+
+    // ACTION C: Lay down a new Meld (Set or Run)
+    async function handleMeldSelected(meldType) {
+      if (!isMyTurn() || gameState.turnPhase !== 'play') return;
+      const myHand = gameState.hands[getMyId()];
+      const chosen = myHand.filter(c => selectedCardIds.has(c.id));
+
+      let orderedCards = chosen;
+      if (meldType === 'set') {
+        if (!isValidSet(chosen)) {
+          showToast("Invalid Set: Select 3 or 4 cards of the same rank.", "error");
+          return;
+        }
+      } else if (meldType === 'run') {
+        const res = validateRun(chosen);
+        if (!res.valid) {
+          showToast("Invalid Run: Select 3+ consecutive cards of the same suit.", "error");
+          return;
+        }
+        orderedCards = res.sortedCards;
+      }
+
+      if (gameMode === 'online' && peerRole === 'guest') {
+        const cardIds = chosen.map(c => c.id);
+        selectedCardIds.clear();
+        sendPeerMessage({ type: 'guest_action', action: { type: 'meld', meldType, cardIds } });
+        return;
+      }
+
+      const next = structuredClone(gameState);
+      const chosenIds = new Set(chosen.map(c => c.id));
+      next.hands[getMyId()] = next.hands[getMyId()].filter(c => !chosenIds.has(c.id));
+
+      next.melds.push({
+        id: 'meld_' + crypto.randomUUID().slice(0, 8),
+        ownerId: getMyId(),
+        type: meldType,
+        cards: orderedCards
+      });
+
+      // Check if this satisfied the mandatory deep-discard card
+      if (next.mustMeldCardId && chosenIds.has(next.mustMeldCardId)) {
+        next.mustMeldCardId = null;
+        next.undoDiscardSnapshot = null;
+      }
+
+      selectedCardIds.clear();
+      addLog(next, `${getMyPlayer().name} melded a ${meldType}: ${orderedCards.map(formatCardText).join(' ')}.`);
+
+      // Check if player emptied their hand by melding!
+      if (next.hands[getMyId()].length === 0) {
+        finishRound(next, `${getMyPlayer().name} went out by melding their final cards!`);
+      }
+
+      await commitGameState(next);
+    }
+
+    // ACTION D: Lay Off selected card(s) onto an existing meld (own or opponent's)
+    async function handleLayOffOntoMeld(meldId) {
+      if (!isMyTurn() || gameState.turnPhase !== 'play') return;
+      const myHand = gameState.hands[getMyId()];
+      const chosen = myHand.filter(c => selectedCardIds.has(c.id));
+      if (chosen.length === 0) {
+        showToast("Select card(s) in your hand first to lay off onto that meld.", "info");
+        return;
+      }
+
+      const meldIdx = gameState.melds.findIndex(m => m.id === meldId);
+      if (meldIdx === -1) return;
+      const targetMeld = gameState.melds[meldIdx];
+
+      const check = canLayOffOntoMeld(targetMeld, chosen);
+      if (!check.valid) {
+        showToast("Selected card(s) do not fit onto that meld.", "error");
+        return;
+      }
+
+      if (gameMode === 'online' && peerRole === 'guest') {
+        const cardIds = chosen.map(c => c.id);
+        selectedCardIds.clear();
+        sendPeerMessage({ type: 'guest_action', action: { type: 'lay_off', meldId, cardIds } });
+        return;
+      }
+
+      const next = structuredClone(gameState);
+      const chosenIds = new Set(chosen.map(c => c.id));
+      next.hands[getMyId()] = next.hands[getMyId()].filter(c => !chosenIds.has(c.id));
+
+      // Update meld cards
+      next.melds[meldIdx].cards = check.mergedCards;
+
+      // Credit the laid-off points to the active player who laid them off
+      const ptsEarned = chosen.reduce((sum, c) => sum + getCardPointsInContext(c, check.isLowAce), 0);
+      next.layOffPoints[getMyId()] = (next.layOffPoints[getMyId()] || 0) + ptsEarned;
+
+      // Check if mandatory card was satisfied
+      if (next.mustMeldCardId && chosenIds.has(next.mustMeldCardId)) {
+        next.mustMeldCardId = null;
+        next.undoDiscardSnapshot = null;
+      }
+
+      selectedCardIds.clear();
+      const ownerLabel = targetMeld.ownerId === getMyId() ? 'their own' : `${getOpponentPlayer().name}'s`;
+      addLog(next, `${getMyPlayer().name} laid off ${chosen.map(formatCardText).join(' ')} (+${ptsEarned} pts) onto ${ownerLabel} meld.`);
+
+      // Check if player emptied their hand by laying off!
+      if (next.hands[getMyId()].length === 0) {
+        finishRound(next, `${getMyPlayer().name} went out by laying off their final card!`);
+      }
+
+      await commitGameState(next);
+    }
+
+    // ACTION E: Discard 1 card to end turn
+    async function handleDiscardSelected() {
+      if (!isMyTurn() || gameState.turnPhase !== 'play') return;
+      if (gameState.mustMeldCardId) {
+        const reqCard = gameState.hands[getMyId()].find(c => c.id === gameState.mustMeldCardId);
+        showToast(`You must meld ${reqCard ? formatCardText(reqCard) : 'the picked-up card'} before discarding!`, "warn");
+        return;
+      }
+
+      const myHand = gameState.hands[getMyId()];
+      const chosen = myHand.filter(c => selectedCardIds.has(c.id));
+      if (chosen.length !== 1) {
+        showToast("Select exactly 1 card to discard.", "warn");
+        return;
+      }
+
+      const discardCard = chosen[0];
+
+      if (gameMode === 'online' && peerRole === 'guest') {
+        selectedCardIds.clear();
+        sendPeerMessage({ type: 'guest_action', action: { type: 'discard', cardId: discardCard.id } });
+        return;
+      }
+
+      const next = structuredClone(gameState);
+      next.hands[getMyId()] = next.hands[getMyId()].filter(c => c.id !== discardCard.id);
+      next.discardPile.push(discardCard);
+      selectedCardIds.clear();
+      next.undoDiscardSnapshot = null;
+
+      addLog(next, `${getMyPlayer().name} discarded ${formatCardText(discardCard)}.`);
+
+      // Check if player went out by discarding their last card
+      if (next.hands[getMyId()].length === 0) {
+        finishRound(next, `${getMyPlayer().name} went out by discarding ${formatCardText(discardCard)}!`);
+        await commitGameState(next);
+        return;
+      }
+
+      // Check if stock pile is exhausted (0 cards left)
+      if (next.stock.length === 0) {
+        finishRound(next, "Stock pile ran out! Round ends and hands are scored.");
+        await commitGameState(next);
+        return;
+      }
+
+      // Pass turn to opponent
+      next.turnPlayerId = getOpponentPlayer().id;
+      next.turnPhase = 'draw';
+      await commitGameState(next);
+    }
+
+    // =========================================================================
+    // 8. SCORING & ROUND / MATCH COMPLETION
+    // =========================================================================
+    function getPlayerRoundMeldScore(state, playerId) {
+      const ownMeldsPts = (state.melds || [])
+        .filter(m => m.ownerId === playerId)
+        .reduce((sum, m) => sum + calculateMeldPoints(m), 0);
+      const layOffPts = (state.layOffPoints && state.layOffPoints[playerId]) || 0;
+      return ownMeldsPts + layOffPts;
+    }
+
+    function getHandDeadwoodScore(cards) {
+      return (cards || []).reduce((sum, c) => sum + getBaseCardPoints(c), 0);
+    }
+
+    function finishRound(state, reasonText) {
+      const p1 = state.players.p1;
+      const p2 = state.players.p2;
+
+      const p1Melded = getPlayerRoundMeldScore(state, p1.id);
+      const p2Melded = getPlayerRoundMeldScore(state, p2.id);
+
+      const p1Deadwood = getHandDeadwoodScore(state.hands[p1.id]);
+      const p2Deadwood = getHandDeadwoodScore(state.hands[p2.id]);
+
+      const p1Net = p1Melded - p1Deadwood;
+      const p2Net = p2Melded - p2Deadwood;
+
+      state.scores[p1.id] = (state.scores[p1.id] || 0) + p1Net;
+      state.scores[p2.id] = (state.scores[p2.id] || 0) + p2Net;
+
+      state.scoreHistory = [
+        ...(state.scoreHistory || []),
+        {
+          round: state.roundNumber,
+          [p1.id]: p1Net,
+          [p2.id]: p2Net,
+          totalP1: state.scores[p1.id],
+          totalP2: state.scores[p2.id]
+        }
+      ];
+
+      const p1Won = state.scores[p1.id] >= 500;
+      const p2Won = state.scores[p2.id] >= 500;
+      const isMatchOver = p1Won || p2Won;
+
+      let winnerName = null;
+      if (isMatchOver) {
+        if (state.scores[p1.id] > state.scores[p2.id]) winnerName = p1.name;
+        else if (state.scores[p2.id] > state.scores[p1.id]) winnerName = p2.name;
+        else winnerName = `${p1.name} & ${p2.name} (Tie!)`;
+      }
+
+      state.status = isMatchOver ? 'match_over' : 'round_over';
+      state.roundResult = {
+        reasonText,
+        winnerName,
+        breakdown: {
+          [p1.id]: { melded: p1Melded, deadwood: p1Deadwood, net: p1Net, total: state.scores[p1.id], remainingCards: state.hands[p1.id] },
+          [p2.id]: { melded: p2Melded, deadwood: p2Deadwood, net: p2Net, total: state.scores[p2.id], remainingCards: state.hands[p2.id] }
+        }
+      };
+
+      addLog(state, `🏁 ${reasonText}`);
+    }
+
+    async function handleNextRound() {
+      if (!gameState) return;
+      if (gameMode === 'online' && peerRole === 'guest') {
+        showToast("Waiting for host to deal the next round...", "info");
+        return;
+      }
+      const nextRoundNum = gameState.roundNumber + 1;
+      const freshRound = buildInitialRoundState(
+        gameState.players.p1,
+        gameState.players.p2,
+        nextRoundNum,
+        gameState.scores,
+        gameState.scoreHistory
+      );
+      selectedCardIds.clear();
+      pendingDiscardPickIndex = null;
+      document.getElementById('round-end-modal').classList.add('hidden');
+      await commitGameState(freshRound);
+    }
+
+    async function handleNewMatch() {
+      if (!gameState) return;
+      if (gameMode === 'online' && peerRole === 'guest') {
+        showToast("Waiting for host to start a new match...", "info");
+        return;
+      }
+      const freshMatch = buildInitialRoundState(
+        gameState.players.p1,
+        gameState.players.p2,
+        1,
+        null,
+        []
+      );
+      selectedCardIds.clear();
+      pendingDiscardPickIndex = null;
+      document.getElementById('round-end-modal').classList.add('hidden');
+      await commitGameState(freshMatch);
+    }
+
+    // =========================================================================
+    // 9. SMART AI BOT (FOR QUICK SOLO MODE)
+    // =========================================================================
+    function maybeTriggerBotTurn() {
+      if (gameMode !== 'solo' || !gameState || gameState.status !== 'playing') return;
+      if (gameState.turnPlayerId !== 'bot_ai') return;
+
+      if (botTimer) clearTimeout(botTimer);
+      botTimer = setTimeout(() => {
+        executeBotTurn();
+      }, 950);
+    }
+
+    function findValidMeldsInHand(hand) {
+      // Check Sets
+      const byRank = {};
+      for (const c of hand) {
+        byRank[c.rank] = byRank[c.rank] || [];
+        byRank[c.rank].push(c);
+      }
+      for (const rank in byRank) {
+        if (byRank[rank].length >= 3) {
+          return { type: 'set', cards: byRank[rank] };
+        }
+      }
+
+      // Check Runs
+      const bySuit = {};
+      for (const c of hand) {
+        bySuit[c.suit] = bySuit[c.suit] || [];
+        bySuit[c.suit].push(c);
+      }
+      for (const suit in bySuit) {
+        const suitCards = [...bySuit[suit]].sort((a, b) => a.rank - b.rank);
+        for (let i = 0; i <= suitCards.length - 3; i++) {
+          const slice = [suitCards[i]];
+          for (let j = i + 1; j < suitCards.length; j++) {
+            if (suitCards[j].rank === slice[slice.length - 1].rank + 1) {
+              slice.push(suitCards[j]);
+            } else if (suitCards[j].rank > slice[slice.length - 1].rank + 1) {
+              break;
+            }
+          }
+          if (slice.length >= 3) {
+            return { type: 'run', cards: slice };
+          }
+        }
+      }
+      return null;
+    }
+
+    async function executeBotTurn() {
+      if (!gameState || gameState.status !== 'playing' || gameState.turnPlayerId !== 'bot_ai') return;
+      const next = structuredClone(gameState);
+      const botId = 'bot_ai';
+      let botHand = next.hands[botId];
+
+      // 1. DRAW PHASE: Check if top discard card completes an immediate meld or lay-off
+      let drewFromDiscard = false;
+      if (next.discardPile.length > 0) {
+        const topDiscard = next.discardPile[next.discardPile.length - 1];
+        const testHand = [...botHand, topDiscard];
+        const potentialMeld = findValidMeldsInHand(testHand);
+        const canLayTop = next.melds.some(m => canLayOffOntoMeld(m, [topDiscard]).valid);
+
+        if ((potentialMeld && potentialMeld.cards.some(c => c.id === topDiscard.id)) || canLayTop) {
+          next.discardPile.pop();
+          botHand.push(topDiscard);
+          drewFromDiscard = true;
+          addLog(next, `RummyBot 🤖 picked up ${formatCardText(topDiscard)} from the discard pile.`);
+        }
+      }
+
+      if (!drewFromDiscard) {
+        if (next.stock.length > 0) {
+          const drawn = next.stock.pop();
+          botHand.push(drawn);
+          addLog(next, `RummyBot 🤖 drew a card from the Stock pile.`);
+        }
+      }
+
+      // 2. MELD PHASE: Lay down any valid melds in hand
+      let foundMeld = findValidMeldsInHand(botHand);
+      while (foundMeld) {
+        const usedIds = new Set(foundMeld.cards.map(c => c.id));
+        botHand = botHand.filter(c => !usedIds.has(c.id));
+        next.hands[botId] = botHand;
+        next.melds.push({
+          id: 'meld_' + crypto.randomUUID().slice(0, 8),
+          ownerId: botId,
+          type: foundMeld.type,
+          cards: foundMeld.cards
+        });
+        addLog(next, `RummyBot 🤖 melded a ${foundMeld.type}: ${foundMeld.cards.map(formatCardText).join(' ')}.`);
+        if (botHand.length === 0) {
+          finishRound(next, "RummyBot 🤖 went out by melding all its cards!");
+          await commitGameState(next);
+          return;
+        }
+        foundMeld = findValidMeldsInHand(botHand);
+      }
+
+      // 3. LAY OFF PHASE: Lay off any matching single cards onto table melds
+      let laidOffSomething = true;
+      while (laidOffSomething && botHand.length > 0) {
+        laidOffSomething = false;
+        for (let i = 0; i < botHand.length; i++) {
+          const card = botHand[i];
+          for (let mIdx = 0; mIdx < next.melds.length; mIdx++) {
+            const check = canLayOffOntoMeld(next.melds[mIdx], [card]);
+            if (check.valid) {
+              botHand.splice(i, 1);
+              next.hands[botId] = botHand;
+              next.melds[mIdx].cards = check.mergedCards;
+              const pts = getCardPointsInContext(card, check.isLowAce);
+              next.layOffPoints[botId] = (next.layOffPoints[botId] || 0) + pts;
+              addLog(next, `RummyBot 🤖 laid off ${formatCardText(card)} (+${pts} pts).`);
+              laidOffSomething = true;
+              break;
+            }
+          }
+          if (laidOffSomething) break;
+        }
+        if (botHand.length === 0) {
+          finishRound(next, "RummyBot 🤖 went out by laying off its final card!");
+          await commitGameState(next);
+          return;
+        }
+      }
+
+      // 4. DISCARD PHASE: Discard highest deadwood card that isn't part of a pair
+      if (botHand.length > 0) {
+        const rankCounts = {};
+        botHand.forEach(c => rankCounts[c.rank] = (rankCounts[c.rank] || 0) + 1);
+        const candidates = [...botHand].sort((a, b) => {
+          const aScore = getBaseCardPoints(a) - (rankCounts[a.rank] > 1 ? 8 : 0);
+          const bScore = getBaseCardPoints(b) - (rankCounts[b.rank] > 1 ? 8 : 0);
+          return bScore - aScore;
+        });
+        const toDiscard = candidates[0];
+        next.hands[botId] = botHand.filter(c => c.id !== toDiscard.id);
+        next.discardPile.push(toDiscard);
+        addLog(next, `RummyBot 🤖 discarded ${formatCardText(toDiscard)}.`);
+
+        if (next.hands[botId].length === 0) {
+          finishRound(next, "RummyBot 🤖 went out by discarding its final card!");
+          await commitGameState(next);
+          return;
+        }
+      }
+
+      if (next.stock.length === 0) {
+        finishRound(next, "Stock pile ran out! Round ends and hands are scored.");
+        await commitGameState(next);
+        return;
+      }
+
+      next.turnPlayerId = next.players.p1.id;
+      next.turnPhase = 'draw';
+      await commitGameState(next);
+    }
+
+    // =========================================================================
+    // 10. UI RENDERING FUNCTIONS
+    // =========================================================================
+    function createCardElement(card, size = 'normal') {
+      const el = document.createElement('div');
+      const colorClass = SUIT_COLORS[card.suit];
+      const rankLabel = RANK_LABELS[card.rank];
+      const suitSymbol = SUIT_SYMBOLS[card.suit];
+
+      if (size === 'mini') {
+        el.className = `playing-card w-9 h-12 sm:w-10 sm:h-14 flex flex-col justify-between p-1 select-none ${colorClass}`;
+        el.innerHTML = `
+          <div class="text-[11px] sm:text-xs font-extrabold leading-none">${rankLabel}</div>
+          <div class="text-sm sm:text-base leading-none self-center">${suitSymbol}</div>
+        `;
+      } else {
+        el.className = `playing-card w-16 h-24 sm:w-20 sm:h-28 flex flex-col justify-between p-1.5 sm:p-2 select-none ${colorClass}`;
+        el.innerHTML = `
+          <div class="flex flex-col items-start leading-none">
+            <span class="text-sm sm:text-base font-extrabold tracking-tighter">${rankLabel}</span>
+            <span class="text-xs sm:text-sm">${suitSymbol}</span>
+          </div>
+          <div class="text-2xl sm:text-3xl self-center leading-none opacity-90">${suitSymbol}</div>
+          <div class="flex flex-col items-end leading-none rotate-180">
+            <span class="text-sm sm:text-base font-extrabold tracking-tighter">${rankLabel}</span>
+            <span class="text-xs sm:text-sm">${suitSymbol}</span>
+          </div>
+        `;
+      }
+      return el;
+    }
+
+    function renderGame() {
+      if (!gameState) return;
+      const me = getMyPlayer();
+      const opp = getOpponentPlayer();
+      const myTurn = isMyTurn();
+
+      // Header & Turn Badges
+      document.getElementById('round-number-badge').textContent = `Round ${gameState.roundNumber}`;
+      document.getElementById('my-name').textContent = me.name;
+      document.getElementById('opp-name').textContent = opp.name;
+      document.getElementById('opp-avatar').textContent = opp.name.slice(0, 2).toUpperCase();
+
+      document.getElementById('my-match-score').textContent = gameState.scores[me.id] || 0;
+      document.getElementById('opp-match-score').textContent = gameState.scores[opp.id] || 0;
+
+      document.getElementById('my-round-meld-pts').textContent = getPlayerRoundMeldScore(gameState, me.id);
+      document.getElementById('opp-round-meld-pts').textContent = getPlayerRoundMeldScore(gameState, opp.id);
+
+      const myHand = gameState.hands[me.id] || [];
+      document.getElementById('my-deadwood-pts').textContent = getHandDeadwoodScore(myHand);
+
+      document.getElementById('my-turn-badge').classList.toggle('hidden', !myTurn);
+      document.getElementById('opp-turn-badge').classList.toggle('hidden', myTurn || gameState.status !== 'playing');
+
+      // Turn Instruction Banner
+      const bannerText = document.getElementById('turn-instruction-text');
+      const dot = document.getElementById('turn-indicator-dot');
+      if (gameState.status !== 'playing') {
+        bannerText.textContent = "Round finished! View summary.";
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-400";
+      } else if (myTurn) {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping";
+        if (gameState.turnPhase === 'draw') {
+          bannerText.textContent = "YOUR TURN (Draw Phase): Draw from Stock OR click any card in the Discard Pile.";
+        } else if (gameState.mustMeldCardId) {
+          const req = myHand.find(c => c.id === gameState.mustMeldCardId);
+          bannerText.textContent = `ACTION REQUIRED: Meld or lay off ${req ? formatCardText(req) : 'the required card'} first!`;
+        } else {
+          bannerText.textContent = "YOUR TURN (Meld & Discard Phase): Lay down melds, lay off on any meld, or discard 1 card.";
+        }
+      } else {
+        dot.className = "w-2.5 h-2.5 rounded-full bg-slate-400";
+        bannerText.textContent = `Waiting for ${opp.name} to ${gameState.turnPhase === 'draw' ? 'draw' : 'meld or discard'}...`;
+      }
+
+      // Undo Discard Pickup Button
+      const undoBtn = document.getElementById('undo-discard-draw-btn');
+      undoBtn.classList.toggle('hidden', !(myTurn && gameState.undoDiscardSnapshot));
+
+      // Mandatory Meld Alert
+      const mandAlert = document.getElementById('mandatory-meld-alert');
+      if (myTurn && gameState.mustMeldCardId) {
+        const req = myHand.find(c => c.id === gameState.mustMeldCardId);
+        document.getElementById('mandatory-meld-text').textContent =
+          `Deep Discard Rule: You must meld or lay off ${req ? formatCardText(req) : 'your picked-up card'} during this turn before discarding!`;
+        mandAlert.classList.remove('hidden');
+      } else {
+        mandAlert.classList.add('hidden');
+      }
+
+      // Opponent Card Backs
+      const oppCards = gameState.hands[opp.id] || [];
+      document.getElementById('opp-card-count-badge').textContent = `${oppCards.length} card${oppCards.length === 1 ? '' : 's'}`;
+      const backsContainer = document.getElementById('opp-hand-backs');
+      backsContainer.innerHTML = '';
+      const visibleBacks = Math.min(oppCards.length, 13);
+      for (let i = 0; i < visibleBacks; i++) {
+        const back = document.createElement('div');
+        back.className = 'w-6 h-9 sm:w-7 sm:h-10 card-back rounded-md';
+        backsContainer.appendChild(back);
+      }
+
+      // Stock Pile
+      document.getElementById('stock-count').textContent = gameState.stock.length;
+      const canDrawStock = myTurn && gameState.turnPhase === 'draw' && gameState.stock.length > 0;
+      document.getElementById('stock-pile-btn').disabled = !canDrawStock;
+      document.getElementById('draw-stock-hint').classList.toggle('hidden', !canDrawStock);
+
+      renderDiscardPile();
+      renderMelds();
+      renderMyHand();
+      renderSmartActionBar();
+      renderGameLogs();
+
+      // Show Round / Match Over Modal if applicable
+      if (gameState.status === 'round_over' || gameState.status === 'match_over') {
+        renderRoundEndModal();
+      } else {
+        document.getElementById('round-end-modal').classList.add('hidden');
+      }
+    }
+
+    function renderDiscardPile() {
+      const container = document.getElementById('discard-fan-container');
+      const pile = gameState.discardPile || [];
+      document.getElementById('discard-count').textContent = `${pile.length} card${pile.length === 1 ? '' : 's'}`;
+      container.innerHTML = '';
+
+      if (pile.length === 0) {
+        container.innerHTML = `<span class="text-xs italic text-emerald-400/50 px-3">Discard pile is empty</span>`;
+        document.getElementById('discard-pickup-preview').classList.add('hidden');
+        return;
+      }
+
+      const canPickDiscard = isMyTurn() && gameState.turnPhase === 'draw';
+
+      pile.forEach((card, idx) => {
+        const cardEl = createCardElement(card, 'normal');
+        if (idx > 0) {
+          cardEl.style.marginLeft = '-28px';
+        }
+        cardEl.style.zIndex = idx + 1;
+
+        if (pendingDiscardPickIndex !== null && idx >= pendingDiscardPickIndex) {
+          cardEl.classList.add('discard-highlight');
+        }
+
+        if (canPickDiscard) {
+          cardEl.classList.add('cursor-pointer');
+          cardEl.title = idx === pile.length - 1
+            ? `Pick up top card (${formatCardText(card)})`
+            : `Pick up ${pile.length - idx} cards & meld ${formatCardText(card)}`;
+
+          cardEl.addEventListener('click', () => {
+            if (idx === pile.length - 1) {
+              // Top card: pick up immediately
+              handlePickupDiscard(idx);
+            } else {
+              // Deeper card: show confirmation preview with exact cards & mandatory card
+              pendingDiscardPickIndex = idx;
+              renderDiscardPile();
+            }
+          });
+        }
+
+        container.appendChild(cardEl);
+      });
+
+      // Update Preview Bar for Deep Pickup
+      const previewEl = document.getElementById('discard-pickup-preview');
+      if (canPickDiscard && pendingDiscardPickIndex !== null && pendingDiscardPickIndex < pile.length) {
+        const count = pile.length - pendingDiscardPickIndex;
+        const targetCard = pile[pendingDiscardPickIndex];
+        document.getElementById('discard-pickup-text').innerHTML =
+          `Take <strong>${count} card${count > 1 ? 's' : ''}</strong> from discard pile? You must immediately meld or lay off <strong class="text-amber-300">${formatCardText(targetCard)}</strong>.`;
+        previewEl.classList.remove('hidden');
+      } else {
+        previewEl.classList.add('hidden');
+      }
+    }
+
+    function renderMelds() {
+      const me = getMyPlayer();
+      const opp = getOpponentPlayer();
+      const myMeldsContainer = document.getElementById('my-melds-container');
+      const oppMeldsContainer = document.getElementById('opp-melds-container');
+
+      const myMelds = (gameState.melds || []).filter(m => m.ownerId === me.id);
+      const oppMelds = (gameState.melds || []).filter(m => m.ownerId === opp.id);
+
+      const myHand = gameState.hands[me.id] || [];
+      const selectedCards = myHand.filter(c => selectedCardIds.has(c.id));
+      const canTryLayOff = isMyTurn() && gameState.turnPhase === 'play' && selectedCards.length > 0;
+
+      function buildMeldGroupElement(meld) {
+        const layOffCheck = canTryLayOff ? canLayOffOntoMeld(meld, selectedCards) : { valid: false };
+        const pts = calculateMeldPoints(meld);
+
+        const group = document.createElement('div');
+        group.className = `flex items-center gap-1 p-1.5 rounded-xl border transition ${
+          layOffCheck.valid
+            ? 'bg-amber-400/20 border-amber-400 cursor-pointer hover:bg-amber-400/30 shadow-md'
+            : 'bg-black/30 border-emerald-800/70'
+        }`;
+
+        const cardsWrap = document.createElement('div');
+        cardsWrap.className = 'flex items-center -space-x-2';
+        meld.cards.forEach(c => {
+          cardsWrap.appendChild(createCardElement(c, 'mini'));
+        });
+        group.appendChild(cardsWrap);
+
+        const badge = document.createElement('div');
+        badge.className = 'ml-2 pr-1 text-[10px] leading-tight';
+        badge.innerHTML = `
+          <div class="uppercase font-bold text-emerald-300">${meld.type}</div>
+          <div class="text-amber-300 font-semibold">${pts} pts</div>
+          ${layOffCheck.valid ? '<div class="mt-0.5 px-1.5 py-0.5 rounded bg-amber-400 text-emerald-950 font-extrabold">+ Lay Off</div>' : ''}
+        `;
+        group.appendChild(badge);
+
+        if (layOffCheck.valid) {
+          group.addEventListener('click', () => handleLayOffOntoMeld(meld.id));
+        }
+
+        return group;
+      }
+
+      // Render My Melds
+      myMeldsContainer.innerHTML = '';
+      if (myMelds.length === 0) {
+        myMeldsContainer.innerHTML = `<span class="text-xs italic text-emerald-400/50">Your melded sets &amp; runs will appear here</span>`;
+      } else {
+        myMelds.forEach(m => myMeldsContainer.appendChild(buildMeldGroupElement(m)));
+      }
+
+      // Render Opponent Melds
+      oppMeldsContainer.innerHTML = '';
+      if (oppMelds.length === 0) {
+        oppMeldsContainer.innerHTML = `<span class="text-xs italic text-emerald-400/50">No melds laid down yet</span>`;
+      } else {
+        oppMelds.forEach(m => oppMeldsContainer.appendChild(buildMeldGroupElement(m)));
+      }
+    }
+
+    function renderMyHand() {
+      const container = document.getElementById('my-hand-container');
+      const orderedHand = getOrderedMyHand();
+      container.innerHTML = '';
+
+      document.getElementById('clear-selection-btn').classList.toggle('hidden', selectedCardIds.size === 0);
+      const showShiftBtns = selectedCardIds.size === 1 && orderedHand.length > 1;
+      document.getElementById('move-left-btn').classList.toggle('hidden', !showShiftBtns);
+      document.getElementById('move-right-btn').classList.toggle('hidden', !showShiftBtns);
+
+      if (orderedHand.length === 0) {
+        container.innerHTML = `<span class="text-xs italic text-emerald-300/70 px-3">Your hand is empty!</span>`;
+        return;
+      }
+
+      orderedHand.forEach((card, idx) => {
+        const cardEl = createCardElement(card, 'normal');
+        if (idx > 0) {
+          cardEl.style.marginLeft = orderedHand.length > 14 ? '-24px' : '-16px';
+        }
+        cardEl.style.zIndex = idx + 1;
+        cardEl.classList.add('cursor-grab');
+        cardEl.draggable = true;
+        cardEl.dataset.cardId = card.id;
+
+        if (selectedCardIds.has(card.id)) {
+          cardEl.classList.add('selected');
+        }
+        if (gameState.mustMeldCardId === card.id) {
+          cardEl.classList.add('required-card');
+        }
+
+        // Click to toggle selection
+        cardEl.addEventListener('click', () => {
+          if (selectedCardIds.has(card.id)) {
+            selectedCardIds.delete(card.id);
+          } else {
+            selectedCardIds.add(card.id);
+          }
+          renderMyHand();
+          renderMelds();
+          renderSmartActionBar();
+        });
+
+        // Desktop HTML5 Drag-and-Drop Reordering
+        cardEl.addEventListener('dragstart', (e) => {
+          draggedCardId = card.id;
+          cardEl.classList.add('dragging');
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', card.id);
+          }
+        });
+
+        cardEl.addEventListener('dragend', () => {
+          draggedCardId = null;
+          container.querySelectorAll('.playing-card').forEach(el => {
+            el.classList.remove('dragging', 'drop-target-left', 'drop-target-right');
+          });
+        });
+
+        cardEl.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          if (!draggedCardId || draggedCardId === card.id) return;
+          const rect = cardEl.getBoundingClientRect();
+          const isRightHalf = (e.clientX - rect.left) > rect.width / 2;
+          cardEl.classList.toggle('drop-target-right', isRightHalf);
+          cardEl.classList.toggle('drop-target-left', !isRightHalf);
+        });
+
+        cardEl.addEventListener('dragleave', () => {
+          cardEl.classList.remove('drop-target-left', 'drop-target-right');
+        });
+
+        cardEl.addEventListener('drop', (e) => {
+          e.preventDefault();
+          const sourceId = draggedCardId || (e.dataTransfer && e.dataTransfer.getData('text/plain'));
+          if (!sourceId || sourceId === card.id) return;
+          const rect = cardEl.getBoundingClientRect();
+          const isRightHalf = (e.clientX - rect.left) > rect.width / 2;
+          draggedCardId = null;
+          reorderHandCard(sourceId, card.id, isRightHalf);
+        });
+
+        // Mobile / Touch Drag-and-Drop Reordering
+        let touchDragging = false;
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        cardEl.addEventListener('touchstart', (e) => {
+          if (e.touches.length !== 1) return;
+          touchStartX = e.touches[0].clientX;
+          touchStartY = e.touches[0].clientY;
+          touchDragging = false;
+        }, { passive: true });
+
+        cardEl.addEventListener('touchmove', (e) => {
+          if (e.touches.length !== 1) return;
+          const touch = e.touches[0];
+          const dx = Math.abs(touch.clientX - touchStartX);
+          const dy = Math.abs(touch.clientY - touchStartY);
+          if (!touchDragging && dx > 12 && dx > dy) {
+            touchDragging = true;
+            draggedCardId = card.id;
+            cardEl.classList.add('dragging');
+          }
+          if (touchDragging) {
+            e.preventDefault();
+            container.querySelectorAll('.playing-card').forEach(el => {
+              el.classList.remove('drop-target-left', 'drop-target-right');
+            });
+            const elemUnder = document.elementFromPoint(touch.clientX, touch.clientY);
+            const targetCard = elemUnder && elemUnder.closest('#my-hand-container .playing-card');
+            if (targetCard && targetCard.dataset.cardId !== card.id) {
+              const rect = targetCard.getBoundingClientRect();
+              const isRightHalf = (touch.clientX - rect.left) > rect.width / 2;
+              targetCard.classList.add(isRightHalf ? 'drop-target-right' : 'drop-target-left');
+            }
+          }
+        }, { passive: false });
+
+        cardEl.addEventListener('touchend', (e) => {
+          if (!touchDragging) return;
+          touchDragging = false;
+          cardEl.classList.remove('dragging');
+          container.querySelectorAll('.playing-card').forEach(el => {
+            el.classList.remove('drop-target-left', 'drop-target-right');
+          });
+          const touch = e.changedTouches[0];
+          const elemUnder = document.elementFromPoint(touch.clientX, touch.clientY);
+          const targetCard = elemUnder && elemUnder.closest('#my-hand-container .playing-card');
+          if (targetCard && targetCard.dataset.cardId && targetCard.dataset.cardId !== card.id) {
+            const rect = targetCard.getBoundingClientRect();
+            const isRightHalf = (touch.clientX - rect.left) > rect.width / 2;
+            reorderHandCard(card.id, targetCard.dataset.cardId, isRightHalf);
+          }
+          draggedCardId = null;
+        });
+
+        container.appendChild(cardEl);
+      });
+    }
+
+    function renderSmartActionBar() {
+      const summaryEl = document.getElementById('selection-summary');
+      const btnGroup = document.getElementById('action-buttons-group');
+      btnGroup.innerHTML = '';
+
+      const orderedHand = getOrderedMyHand();
+      const selectedCards = orderedHand.filter(c => selectedCardIds.has(c.id));
+      const myTurn = isMyTurn();
+
+      if (selectedCards.length === 0) {
+        summaryEl.textContent = myTurn && gameState.turnPhase === 'play'
+          ? "Drag cards to rearrange your hand, or tap cards to Meld (Set/Run), Lay Off, or Discard."
+          : "Tap cards to select them, or drag cards to arrange your hand in any order.";
+        return;
+      }
+
+      const pts = selectedCards.reduce((s, c) => s + getBaseCardPoints(c), 0);
+      const runCheck = validateRun(selectedCards);
+      const effectivePts = runCheck.valid
+        ? selectedCards.reduce((s, c) => s + getCardPointsInContext(c, runCheck.isLowAce), 0)
+        : pts;
+      summaryEl.innerHTML = `Selected <strong>${selectedCards.length}</strong> card${selectedCards.length > 1 ? 's' : ''}: <span class="text-amber-300 font-semibold">${selectedCards.map(formatCardText).join(' ')}</span> (${effectivePts} pts)`;
+
+      if (!myTurn || gameState.turnPhase !== 'play') return;
+
+      // 1. Check Valid Set
+      if (isValidSet(selectedCards)) {
+        const setPts = selectedCards.reduce((s, c) => s + getCardPointsInContext(c, false), 0);
+        const btn = document.createElement('button');
+        btn.className = "px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold text-xs sm:text-sm shadow transition";
+        btn.textContent = `Meld Set (+${setPts} pts)`;
+        btn.addEventListener('click', () => handleMeldSelected('set'));
+        btnGroup.appendChild(btn);
+      }
+
+      // 2. Check Valid Run
+      if (runCheck.valid) {
+        const runPts = selectedCards.reduce((s, c) => s + getCardPointsInContext(c, runCheck.isLowAce), 0);
+        const btn = document.createElement('button');
+        btn.className = "px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-extrabold text-xs sm:text-sm shadow transition";
+        btn.textContent = `Meld Run (+${runPts} pts)`;
+        btn.addEventListener('click', () => handleMeldSelected('run'));
+        btnGroup.appendChild(btn);
+      }
+
+      // 3. Check Lay Off matches across all table melds
+      const validLayOffMelds = (gameState.melds || []).filter(m => canLayOffOntoMeld(m, selectedCards).valid);
+      validLayOffMelds.forEach(meld => {
+        const check = canLayOffOntoMeld(meld, selectedCards);
+        const layOffPts = selectedCards.reduce((s, c) => s + getCardPointsInContext(c, check.isLowAce), 0);
+        const ownerName = meld.ownerId === getMyId() ? 'Your' : `${getOpponentPlayer().name}'s`;
+        const previewStr = meld.cards.slice(0, 3).map(formatCardText).join(' ');
+        const btn = document.createElement('button');
+        btn.className = "px-3.5 py-1.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold text-xs sm:text-sm shadow transition";
+        btn.textContent = `Lay Off (+${layOffPts} pts) → ${ownerName} ${meld.type} (${previewStr}...)`;
+        btn.addEventListener('click', () => handleLayOffOntoMeld(meld.id));
+        btnGroup.appendChild(btn);
+      });
+
+      // 4. Discard Single Card (only if no mandatory card left unmelded)
+      if (selectedCards.length === 1) {
+        const blockedByMandatory = Boolean(gameState.mustMeldCardId);
+        const btn = document.createElement('button');
+        btn.disabled = blockedByMandatory;
+        btn.className = blockedByMandatory
+          ? "px-3.5 py-1.5 rounded-xl bg-slate-700 text-slate-400 font-bold text-xs sm:text-sm cursor-not-allowed"
+          : "px-3.5 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-extrabold text-xs sm:text-sm shadow transition";
+        btn.textContent = blockedByMandatory
+          ? "Meld Required Card First"
+          : `Discard ${formatCardText(selectedCards[0])}`;
+        btn.addEventListener('click', handleDiscardSelected);
+        btnGroup.appendChild(btn);
+      }
+    }
+
+    function renderGameLogs() {
+      const list = document.getElementById('game-log-list');
+      const logs = gameState.logs || [];
+      list.innerHTML = '';
+      logs.forEach((entry, idx) => {
+        const div = document.createElement('div');
+        div.className = idx === logs.length - 1
+          ? 'text-amber-200 font-medium bg-emerald-900/40 px-2 py-1 rounded-lg border-l-2 border-amber-400'
+          : 'text-emerald-200/75 px-2 py-0.5';
+        div.textContent = entry;
+        list.appendChild(div);
+      });
+      list.scrollTop = list.scrollHeight;
+    }
+
+    function renderRoundEndModal() {
+      const modal = document.getElementById('round-end-modal');
+      const res = gameState.roundResult;
+      if (!res) return;
+
+      const isMatchOver = gameState.status === 'match_over';
+      document.getElementById('round-end-badge').textContent = isMatchOver ? '🏆 Match Victory!' : `Round ${gameState.roundNumber} Complete`;
+      document.getElementById('round-end-title').textContent = isMatchOver
+        ? `${res.winnerName} Wins the Match!`
+        : `Round ${gameState.roundNumber} Summary`;
+      document.getElementById('round-end-subtitle').textContent = res.reasonText;
+
+      const tbody = document.getElementById('round-summary-tbody');
+      tbody.innerHTML = '';
+
+      const revealDiv = document.getElementById('round-deadwood-reveal');
+      revealDiv.innerHTML = '';
+
+      [gameState.players.p1, gameState.players.p2].forEach(p => {
+        const stats = res.breakdown[p.id];
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="py-2.5 px-3 font-bold text-white">${p.name}</td>
+          <td class="py-2.5 px-2 text-right text-emerald-300">+${stats.melded}</td>
+          <td class="py-2.5 px-2 text-right text-rose-300">-${stats.deadwood}</td>
+          <td class="py-2.5 px-2 text-right font-bold ${stats.net >= 0 ? 'text-emerald-300' : 'text-rose-400'}">
+            ${stats.net >= 0 ? '+' : ''}${stats.net}
+          </td>
+          <td class="py-2.5 px-3 text-right font-extrabold text-amber-300 text-base">${stats.total}</td>
+        `;
+        tbody.appendChild(tr);
+
+        const remText = stats.remainingCards.length > 0
+          ? stats.remainingCards.map(formatCardText).join(' ')
+          : 'None (Went out!)';
+        const pLine = document.createElement('div');
+        pLine.innerHTML = `<strong class="text-emerald-200">${p.name}'s unmelded hand:</strong> <span class="font-mono">${remText}</span>`;
+        revealDiv.appendChild(pLine);
+      });
+
+      document.getElementById('next-round-btn').classList.toggle('hidden', isMatchOver);
+      document.getElementById('new-match-btn').classList.toggle('hidden', !isMatchOver);
+      modal.classList.remove('hidden');
+    }
+
+    function renderScoreboardModal() {
+      if (!gameState) return;
+      const p1 = gameState.players.p1;
+      const p2 = gameState.players.p2;
+      document.getElementById('score-col-p1').textContent = p1.name;
+      document.getElementById('score-col-p2').textContent = p2.name;
+
+      const tbody = document.getElementById('score-history-tbody');
+      tbody.innerHTML = '';
+
+      const history = gameState.scoreHistory || [];
+      if (history.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="3" class="py-4 text-center text-xs text-emerald-300/70">No completed rounds yet.</td></tr>`;
+      } else {
+        history.forEach(row => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="py-2 px-3 text-emerald-200 font-medium">Round ${row.round}</td>
+            <td class="py-2 px-3 text-right font-semibold text-white">${row[p1.id] >= 0 ? '+' : ''}${row[p1.id]} <span class="text-xs text-amber-300">(${row.totalP1})</span></td>
+            <td class="py-2 px-3 text-right font-semibold text-white">${row[p2.id] >= 0 ? '+' : ''}${row[p2.id]} <span class="text-xs text-amber-300">(${row.totalP2})</span></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+      document.getElementById('scores-modal').classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 11. EVENT LISTENERS & CLIPBOARD HELPER
+    // =========================================================================
+    function copyTextToClipboard(text, successMsg) {
+      if (!text) return;
+      const tempInput = document.createElement('input');
+      tempInput.value = text;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+      showToast(successMsg, 'success');
+    }
+
+    function copyRoomCodeToClipboard() {
+      if (!roomCode) return;
+      copyTextToClipboard(roomCode, `Room code "${roomCode}" copied to clipboard!`);
+    }
+
+    function copyInviteLinkToClipboard() {
+      if (!roomCode) return;
+      const link = buildInviteLink(roomCode);
+      copyTextToClipboard(link, `Shareable invite link copied to clipboard!`);
+    }
+
+    function downloadStandaloneHtml() {
+      try {
+        const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = '500-rummy-online.html';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Downloaded 500-rummy-online.html! Drag it onto Netlify Drop or Tiiny.host to share online.', 'success');
+      } catch (err) {
+        console.error("Failed to download HTML:", err);
+        showToast("Unable to download HTML file in this browser.", "error");
+      }
+    }
+
+    document.getElementById('create-room-btn').addEventListener('click', createOnlineRoom);
+    document.getElementById('join-room-btn').addEventListener('click', () => joinOnlineRoom());
+    document.getElementById('join-code-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') joinOnlineRoom();
+    });
+    document.getElementById('solo-bot-btn').addEventListener('click', startSoloBotGame);
+    document.getElementById('download-html-btn').addEventListener('click', downloadStandaloneHtml);
+
+    document.getElementById('copy-room-btn').addEventListener('click', copyInviteLinkToClipboard);
+    document.getElementById('waiting-copy-link-btn').addEventListener('click', copyInviteLinkToClipboard);
+    document.getElementById('waiting-copy-btn').addEventListener('click', copyRoomCodeToClipboard);
+    document.getElementById('leave-room-btn').addEventListener('click', leaveGame);
+
+    document.getElementById('stock-pile-btn').addEventListener('click', handleDrawStock);
+    document.getElementById('undo-discard-draw-btn').addEventListener('click', handleUndoDiscardPickup);
+
+    document.getElementById('cancel-discard-preview-btn').addEventListener('click', () => {
+      pendingDiscardPickIndex = null;
+      renderDiscardPile();
+    });
+    document.getElementById('confirm-discard-pickup-btn').addEventListener('click', () => {
+      if (pendingDiscardPickIndex !== null) {
+        handlePickupDiscard(pendingDiscardPickIndex);
+      }
+    });
+
+    document.getElementById('sort-rank-btn').addEventListener('click', sortHandByRank);
+    document.getElementById('sort-suit-btn').addEventListener('click', sortHandBySuit);
+    document.getElementById('move-left-btn').addEventListener('click', () => moveSelectedCardByOffset(-1));
+    document.getElementById('move-right-btn').addEventListener('click', () => moveSelectedCardByOffset(1));
+    document.getElementById('clear-selection-btn').addEventListener('click', () => {
+      selectedCardIds.clear();
+      renderMyHand();
+      renderMelds();
+      renderSmartActionBar();
+    });
+
+    // Keyboard Left/Right Arrow support for rearranging a single selected card
+    document.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (selectedCardIds.size === 1) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          moveSelectedCardByOffset(-1);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          moveSelectedCardByOffset(1);
+        }
+      }
+    });
+
+    document.getElementById('next-round-btn').addEventListener('click', handleNextRound);
+    document.getElementById('new-match-btn').addEventListener('click', handleNewMatch);
+
+    // Modals
+    document.getElementById('open-rules-btn').addEventListener('click', () => {
+      document.getElementById('rules-modal').classList.remove('hidden');
+    });
+    document.getElementById('close-rules-btn').addEventListener('click', () => {
+      document.getElementById('rules-modal').classList.add('hidden');
+    });
+    document.getElementById('got-it-rules-btn').addEventListener('click', () => {
+      document.getElementById('rules-modal').classList.add('hidden');
+    });
+
+    document.getElementById('open-scores-btn').addEventListener('click', renderScoreboardModal);
+    document.getElementById('close-scores-btn').addEventListener('click', () => {
+      document.getElementById('scores-modal').classList.add('hidden');
+    });
+  </script>
+</body>
+</html>
